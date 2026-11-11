@@ -123,7 +123,6 @@ router.post("/checkout", requireAuth, async (req, res) => {
     return res.status(400).json({ error: "Complete your personal and shipping information." });
   const paymentReference = clean(b.paymentReference);
   const receiptUrl = clean(b.receiptUrl);
-  if (!paymentReference) return res.status(400).json({ error: "Enter the GCash reference number." });
   if (!receiptUrl) return res.status(400).json({ error: "Upload your proof of payment." });
 
   try {

@@ -30,7 +30,7 @@ const fail = (res, err) => {
 // All perfumes in stock: ?category=for_him&sort=price_asc&q=prince
 router.get("/perfumes", async (req, res) => {
   const { category, sort, q } = req.query;
-  const where = [IN_STOCK];
+  const where = ["TRUE"];
   const params = [];
   if (typeof category === "string" && category) {
     if (!CATEGORIES.includes(category))
@@ -47,7 +47,7 @@ router.get("/perfumes", async (req, res) => {
     const { rows } = await pool.query(
       `${SIZES_CTE}
        SELECT ${CARD_COLUMNS} FROM perfumes p
-       WHERE ${where.join(" AND ")} ORDER BY ${order}`,
+       WHERE ${where.join(" AND ")} ORDER BY ${IN_STOCK} DESC, ${order}`,
       params
     );
     res.json(rows);

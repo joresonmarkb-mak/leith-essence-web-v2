@@ -33,7 +33,6 @@ export default function Checkout() {
   const [promo, setPromo] = useState("");
   const [appliedCode, setAppliedCode] = useState("");
   const [promoMsg, setPromoMsg] = useState({ type: "", text: "" });
-  const [reference, setReference] = useState("");
   const [receiptUrl, setReceiptUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -139,7 +138,6 @@ export default function Checkout() {
           ...form,
           items: payloadItems,
           voucherCode: appliedCode || undefined,
-          paymentReference: reference.trim(),
           receiptUrl,
         },
       });
