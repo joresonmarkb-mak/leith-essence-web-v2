@@ -41,9 +41,9 @@ export default function Navbar() {
           <nav className="hidden items-center gap-5 lg:flex" aria-label="Main">
             <Link to="/#home" className={linkClass}>Home</Link>
             <Link to="/shop" className={linkClass}>Shop now</Link>
-            <div className="group relative">
-              <Link to="/shop" className={linkClass}>Collections</Link>
-              <div className="invisible absolute left-0 top-full z-10 pt-3 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+            <div className="group relative flex items-center">
+ <Link to="/shop" className={linkClass}>Collections</Link>
+  <div className="invisible absolute left-0 top-full z-10 pt-3 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
                 <div className="min-w-36 rounded-lg border border-line bg-surface py-2 shadow-sm">
                   {COLLECTIONS.map(([label, value]) => (
                     <Link key={value} to={`/shop?category=${value}`} className="block px-4 py-2 text-[11px] uppercase hover:bg-bg">

@@ -11,7 +11,7 @@ import { Link } from "react-router-dom";
 ];
 
 const EMAIL = "leithessence@gmail.com";
-const PHONE = "+53124539211"; // <- check this number, it's the one in the mockup
+const PHONE = "+639454888915"; // <- check this number, it's the one in the mockup
 const INSTAGRAM = "leithessence.ph";
 const LEGAL = [
   { label: "Privacy & policy", to: "/privacy" },

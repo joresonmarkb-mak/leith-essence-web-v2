@@ -11,22 +11,22 @@ import BottleSpecs from "../components/BottleSpecs.jsx";
 export default function Home() {
   return (
     <>
-      <section className="mx-auto max-w-[1840px] px-4 pb-8 pt-8 sm:px-[3.5%]" style={{ "--s": "min(26vw, 380px)" }}>
-        <div className="relative z-10 mx-[2%] overflow-hidden bg-panel sm:mx-[8%] "id="home">
-          <img src="/hero.png" alt="Leith Essence Extrait de Parfum" className="aspect-[4/3] w-full object-cover sm:aspect-[679/410]" />
+      <section className="w-full" style={{ "--s": "min(26vw, 380px)" }}>
+        <div className="relative z-10 overflow-hidden bg-panel" id="home">
+          <img
+            src="/hero2.png"
+            alt="Leith Essence Extrait de Parfum"
+            className="block aspect-[14/9] w-full object-cover object-top sm:aspect-[21/9]"
+          />
 
-          <div className="absolute bottom-4 left-4 flex flex-col gap-2 text-[11px] uppercase tracking-wide text-white sm:bottom-8 sm:left-8 sm:text-xs">
-            <Link to="/shop" className="flex items-center gap-2 hover:opacity-70">Explore collection <ArrowCircle /></Link>
-            <Link to="/shop" className="flex items-center gap-2 hover:opacity-70">Order now <ArrowCircle /></Link>
+          <div className="absolute bottom-4 left-4 flex flex-col gap-3 text-sm font-medium uppercase tracking-wide text-white sm:bottom-10 sm:left-10 sm:gap-4 sm:text-lg">
+            <Link to="/shop" className="flex items-center gap-3 hover:opacity-70">
+              Explore collection <ArrowCircle />
+            </Link>
+            <Link to="/shop" className="flex items-center gap-3 hover:opacity-70">
+              Order now <ArrowCircle />
+            </Link>
           </div>
-        </div>
-
-        <div
-          aria-hidden="true"
-          className="relative z-0 flex select-none justify-between font-black text-fg"
-          style={{ fontSize: "var(--s)", lineHeight: 0.72, marginTop: "calc(var(--s) * -0.52)" }}
-        >
-          <span>L</span><span>E</span><span>I</span><span>T</span><span>H</span>
         </div>
       </section>
 
