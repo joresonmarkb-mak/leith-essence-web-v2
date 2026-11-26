@@ -1,4 +1,6 @@
 import { peso } from "../lib/format.js";
+import Navbar from "../context/Navbar.jsx";
+import Footer from "../components/Footer.jsx";
 
 const when = (d) =>
   new Date(d).toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" });
@@ -19,6 +21,7 @@ function mergeItems(items) {
 
 function Zigzag({ id, flip }) {
   return (
+
     <svg aria-hidden="true" height="8" width="100%" className={`block text-[#ecebe6] ${flip ? "rotate-180" : ""}`}>
       <defs>
         <pattern id={id} width="16" height="8" patternUnits="userSpaceOnUse">
@@ -35,6 +38,8 @@ const Dash = () => <div className="my-3 border-t border-dashed border-[#111]/40"
 export default function Receipt({ order: o }) {
   const items = mergeItems(o.items ?? []);
   return (
+    <>
+    <Navbar />
     <div className="mx-auto w-full max-w-[380px] [filter:drop-shadow(0_2px_14px_rgba(0,0,0,0.25))]">
       <Zigzag id="rcp-top" />
       <div className="bg-[#ecebe6] px-5 pb-5 pt-4 font-mono text-xs leading-snug text-[#111] sm:px-7 sm:text-[13px]">
@@ -102,5 +107,7 @@ export default function Receipt({ order: o }) {
       </div>
       <Zigzag id="rcp-bottom" flip />
     </div>
+    <Footer />
+    </>
   );
 }
