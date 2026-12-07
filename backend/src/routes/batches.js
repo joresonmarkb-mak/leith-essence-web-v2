@@ -13,6 +13,19 @@ const toId = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : 
 const isPositive = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
 const r2 = (n) => Math.round(n * 100) / 100;
 const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+// Every bottle in a batch carries the same cost: total expenses ÷ total bottles.
+// Run after any change to expenses or to the perfumes in the batch.
+async function recalcCost(db, batchId) {
+  await db.query(
+    `UPDATE batch_items
+     SET cost_per_piece = COALESCE(
+       (SELECT COALESCE(SUM(total_cost), 0) FROM batch_expenses WHERE batch_id = $1::int)
+       / NULLIF((SELECT SUM(quantity_produced) FROM batch_items WHERE batch_id = $1::int), 0),
+       0)
+     WHERE batch_id = $1::int`,
+    [batchId]
+  );
+}
 
 // Sold out is worked out from the numbers, never stored
 function effectiveStatus(stored, produced, sold) {
@@ -314,13 +327,12 @@ router.delete("/:id/expenses/:expenseId", async (req, res) => {
 router.post("/:id/items", async (req, res) => {
   const id = toId(req.params.id);
   if (!id) return res.status(400).json({ error: "Invalid batch id." });
-  const { perfumeId, sizeMl, quantityProduced, costPerPiece, sellingPrice, allocations } = req.body ?? {};
+  const { perfumeId, sizeMl, quantityProduced, sellingPrice, allocations } = req.body ?? {};
 
   if (!toId(perfumeId)) return res.status(400).json({ error: "Choose a perfume." });
   if (!toId(sizeMl)) return res.status(400).json({ error: "Enter the size in ml." });
   if (!Number.isInteger(quantityProduced) || quantityProduced <= 0)
     return res.status(400).json({ error: "Enter how many were made." });
-  if (!isPositive(costPerPiece)) return res.status(400).json({ error: "Enter the cost per piece." });
   if (!isPositive(sellingPrice)) return res.status(400).json({ error: "Enter the selling price." });
 
   const split = Array.isArray(allocations) ? allocations : [];
@@ -336,8 +348,8 @@ router.post("/:id/items", async (req, res) => {
     await client.query("BEGIN");
     const { rows } = await client.query(
       `INSERT INTO batch_items (batch_id, perfume_id, size_ml, quantity_produced, cost_per_piece, selling_price)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [id, perfumeId, sizeMl, quantityProduced, costPerPiece, sellingPrice]
+       VALUES ($1, $2, $3, $4, 0, $5) RETURNING id`,
+      [id, perfumeId, sizeMl, quantityProduced, sellingPrice]
     );
     await client.query(
       `INSERT INTO stock_allocations (batch_item_id, owner_id, quantity)
@@ -346,6 +358,7 @@ router.post("/:id/items", async (req, res) => {
        WHERE t.qty > 0`,
       [rows[0].id, split.map((a) => a.ownerId), split.map((a) => a.quantity)]
     );
+    await recalcCost(client, id); // sets the cost on this item and every other item in the batch
     await client.query("COMMIT");
     res.status(201).json({ id: rows[0].id });
   } catch (err) {
@@ -365,9 +378,7 @@ router.patch("/:id/items/:itemId", async (req, res) => {
   const id = toId(req.params.id);
   const itemId = toId(req.params.itemId);
   if (!id || !itemId) return res.status(400).json({ error: "Invalid id." });
-  const { costPerPiece, sellingPrice, isActive } = req.body ?? {};
-  if (costPerPiece !== undefined && !isPositive(costPerPiece))
-    return res.status(400).json({ error: "Cost per piece must be more than 0." });
+  const { sellingPrice, isActive } = req.body ?? {};
   if (sellingPrice !== undefined && !isPositive(sellingPrice))
     return res.status(400).json({ error: "Selling price must be more than 0." });
   if (isActive !== undefined && typeof isActive !== "boolean")
@@ -375,13 +386,12 @@ router.patch("/:id/items/:itemId", async (req, res) => {
   try {
     const { rows } = await pool.query(
       `UPDATE batch_items
-       SET cost_per_piece = COALESCE($1, cost_per_piece),
-           selling_price = COALESCE($2, selling_price),
-           is_active = COALESCE($3, is_active)
-       WHERE id = $4 AND batch_id = $5
+       SET selling_price = COALESCE($1, selling_price),
+           is_active = COALESCE($2, is_active)
+       WHERE id = $3 AND batch_id = $4
        RETURNING id, cost_per_piece::float8 AS "costPerPiece",
                  selling_price::float8 AS "sellingPrice", is_active AS "isActive"`,
-      [costPerPiece ?? null, sellingPrice ?? null, isActive ?? null, itemId, id]
+      [sellingPrice ?? null, isActive ?? null, itemId, id]
     );
     if (!rows[0]) return res.status(404).json({ error: "Item not found in this batch." });
     res.json(rows[0]);
@@ -398,6 +408,7 @@ router.delete("/:id/items/:itemId", async (req, res) => {
     const { rowCount } = await pool.query(
       "DELETE FROM batch_items WHERE id = $1 AND batch_id = $2", [itemId, id]);
     if (!rowCount) return res.status(404).json({ error: "Item not found in this batch." });
+    await recalcCost(pool, id);
     res.status(204).end();
   } catch (err) {
     if (err.code === "23503")

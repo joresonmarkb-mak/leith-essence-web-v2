@@ -152,9 +152,9 @@ function ItemForm({ batchId, onClose, onSaved }) {
         <label className={labelCls}>How many made
           <input className={input} type="number" inputMode="numeric" min="1" step="1" value={qty} onChange={(e) => setQty(e.target.value)} required />
         </label>
-        <label className={labelCls}>Cost per piece (₱)
+        {/* <label className={labelCls}>Cost per piece (₱)
           <input className={input} type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} required />
-        </label>
+        </label> */}
         <label className={labelCls}>Selling price (₱)
           <input className={input} type="number" inputMode="decimal" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required />
         </label>
