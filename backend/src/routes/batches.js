@@ -343,28 +343,65 @@ router.post("/:id/items", async (req, res) => {
   if (sum(split, (a) => a.quantity) !== quantityProduced)
     return res.status(400).json({ error: "The owners' pieces must add up to the number made." });
 
+  const ownerIds = split.map((a) => a.ownerId);
+  const qtys = split.map((a) => a.quantity);
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query(
-      `INSERT INTO batch_items (batch_id, perfume_id, size_ml, quantity_produced, cost_per_piece, selling_price)
-       VALUES ($1, $2, $3, $4, 0, $5) RETURNING id`,
-      [id, perfumeId, sizeMl, quantityProduced, sellingPrice]
+
+    // Same perfume and size already in this batch? Add to that line.
+    const existing = await client.query(
+      `SELECT id FROM batch_items
+       WHERE batch_id = $1 AND perfume_id = $2 AND size_ml = $3
+       FOR UPDATE`,
+      [id, perfumeId, sizeMl]
+    );
+
+    let itemId;
+    let merged = false;
+    if (existing.rows[0]) {
+      merged = true;
+      itemId = existing.rows[0].id;
+      await client.query(
+        `UPDATE batch_items
+         SET quantity_produced = quantity_produced + $1, selling_price = $2
+         WHERE id = $3`,
+        [quantityProduced, sellingPrice, itemId]
+      );
+    } else {
+      const { rows } = await client.query(
+        `INSERT INTO batch_items (batch_id, perfume_id, size_ml, quantity_produced, cost_per_piece, selling_price)
+         VALUES ($1, $2, $3, $4, 0, $5) RETURNING id`,
+        [id, perfumeId, sizeMl, quantityProduced, sellingPrice]
+      );
+      itemId = rows[0].id;
+    }
+
+    // Owners who already hold pieces of this line get more; the others get a new row.
+    await client.query(
+      `UPDATE stock_allocations sa
+       SET quantity = sa.quantity + t.qty
+       FROM unnest($2::int[], $3::int[]) AS t(owner_id, qty)
+       WHERE sa.batch_item_id = $1 AND sa.owner_id = t.owner_id AND t.qty > 0`,
+      [itemId, ownerIds, qtys]
     );
     await client.query(
       `INSERT INTO stock_allocations (batch_item_id, owner_id, quantity)
        SELECT $1, t.owner_id, t.qty
        FROM unnest($2::int[], $3::int[]) AS t(owner_id, qty)
-       WHERE t.qty > 0`,
-      [rows[0].id, split.map((a) => a.ownerId), split.map((a) => a.quantity)]
+       WHERE t.qty > 0
+         AND NOT EXISTS (
+           SELECT 1 FROM stock_allocations sa
+           WHERE sa.batch_item_id = $1 AND sa.owner_id = t.owner_id)`,
+      [itemId, ownerIds, qtys]
     );
-    await recalcCost(client, id); // sets the cost on this item and every other item in the batch
+
+    await recalcCost(client, id); // every bottle in the batch shares the same cost
     await client.query("COMMIT");
-    res.status(201).json({ id: rows[0].id });
+    res.status(merged ? 200 : 201).json({ id: itemId, merged });
   } catch (err) {
     await client.query("ROLLBACK");
-    if (err.code === "23505")
-      return res.status(409).json({ error: "That perfume and size is already in this batch." });
     if (err.code === "23503")
       return res.status(400).json({ error: "The batch, perfume, or an owner doesn't exist." });
     fail(res, err);
