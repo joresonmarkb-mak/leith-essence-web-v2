@@ -18,7 +18,7 @@ router.get("/", async (req, res) => {
   const params = [batchId];
 
   try {
-    const [owners, stock, sales, cash] = await Promise.all([
+    const [owners, stock, sales, received, cash] = await Promise.all([
       pool.query(`SELECT id, name, user_id AS "userId" FROM owners ORDER BY id`),
 
       // Stock On Hand: one row per batch item the owner holds
@@ -38,18 +38,33 @@ router.get("/", async (req, res) => {
          WHERE sa.quantity > 0 AND ($1::int IS NULL OR bi.batch_id = $1)
          ORDER BY p.name, bi.size_ml, b.id`, params),
 
-      // Total Sales: paid and fulfilled orders, credited to the owner whose stock was used
+      // Total Sales: paid and fulfilled orders, credited to the owner who RECEIVED the payment
+      // (falls back to the stock owner when no receiver was recorded)
       pool.query(
-        `SELECT oi.owner_id AS "ownerId",
+        `SELECT COALESCE(ct.owner_id, oi.owner_id) AS "ownerId",
                 SUM(oi.quantity)::int AS units,
                 COUNT(DISTINCT oi.order_id)::int AS orders,
                 SUM(oi.quantity * oi.unit_price)::float8 AS amount
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id
          JOIN batch_items bi ON bi.id = oi.batch_item_id
+         LEFT JOIN cashflow_transactions ct ON ct.order_id = o.id AND ct.category = 'sale'
          WHERE o.status IN ('paid', 'fulfilled') AND oi.owner_id IS NOT NULL
            AND ($1::int IS NULL OR bi.batch_id = $1)
-         GROUP BY oi.owner_id`, params),
+         GROUP BY COALESCE(ct.owner_id, oi.owner_id)`, params),
+
+      // Who holds money that belongs to whose stock (holder = receiver, owner = stock owner)
+      pool.query(
+        `SELECT COALESCE(ct.owner_id, oi.owner_id) AS "holderId",
+                oi.owner_id AS "ownerId",
+                SUM(oi.quantity * oi.unit_price)::float8 AS amount
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id
+         JOIN batch_items bi ON bi.id = oi.batch_item_id
+         LEFT JOIN cashflow_transactions ct ON ct.order_id = o.id AND ct.category = 'sale'
+         WHERE o.status IN ('paid', 'fulfilled') AND oi.owner_id IS NOT NULL
+           AND ($1::int IS NULL OR bi.batch_id = $1)
+         GROUP BY COALESCE(ct.owner_id, oi.owner_id), oi.owner_id`, params),
 
       pool.query(
         `SELECT owner_id AS "ownerId",
@@ -60,6 +75,8 @@ router.get("/", async (req, res) => {
            AND ($1::int IS NULL OR batch_id = $1)
          GROUP BY owner_id`, params),
     ]);
+
+    const crossRows = received.rows.filter((r) => r.holderId !== r.ownerId);
 
     const cards = owners.rows.map((o) => {
       const items = stock.rows.filter((s) => s.ownerId === o.id).map(({ ownerId, ...s }) => s);
@@ -72,18 +89,40 @@ router.get("/", async (req, res) => {
         isMe: o.userId === req.user.id,
         stockValueHeld: r2(sum(items, "value")),
         unitsOnHand: sum(items, "remaining"),
-        totalSales: sale?.units ?? 0, // pieces sold
+        totalSales: sale?.units ?? 0, // pieces received for
         orders: sale?.orders ?? 0,
-        salesAmount: r2(sale?.amount ?? 0),
+        salesAmount: r2(sale?.amount ?? 0), // money this owner received
+        holdsForOthers: r2(sum(crossRows.filter((r) => r.holderId === o.id), "amount")),
+        owedByOthers: r2(sum(crossRows.filter((r) => r.ownerId === o.id), "amount")),
         contributed: r2(money?.contributed ?? 0),
         drawn: r2(money?.drawn ?? 0),
         stock: items,
       };
     });
 
+    // Settle up: net each pair of owners so only one direction remains
+    const nameOf = Object.fromEntries(owners.rows.map((o) => [o.id, o.name]));
+    const amt = (holderId, ownerId) =>
+      crossRows.find((r) => r.holderId === holderId && r.ownerId === ownerId)?.amount ?? 0;
+    const settlements = [];
+    const ids = owners.rows.map((o) => o.id);
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const net = r2(amt(ids[i], ids[j]) - amt(ids[j], ids[i]));
+        if (net === 0) continue;
+        const [holderId, ownerId] = net > 0 ? [ids[i], ids[j]] : [ids[j], ids[i]];
+        settlements.push({
+          holderId, holder: nameOf[holderId],
+          ownerId, owner: nameOf[ownerId],
+          amount: Math.abs(net),
+        });
+      }
+    }
+
     res.json({
       batchId,
       owners: cards,
+      settlements, // "holder should pay owner amount"
       totals: {
         stockValueHeld: r2(sum(cards, "stockValueHeld")),
         unitsOnHand: sum(cards, "unitsOnHand"),

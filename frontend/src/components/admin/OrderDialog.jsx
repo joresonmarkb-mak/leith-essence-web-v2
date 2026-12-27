@@ -146,8 +146,8 @@ function OrderDetail({ orderId, onChanged, onClose }) {
             </select>
           </label>
           <label className={labelCls}>Payment received by
-            <select className={input} value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)}>
-              <option value="">Same owner</option>
+            <select className={input} value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} required={!ownerId}>
+              <option value="">{ownerId ? "Same as the stock owner" : "Choose who received it"}</option>
               {owners.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
           </label>

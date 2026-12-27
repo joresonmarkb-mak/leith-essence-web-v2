@@ -198,6 +198,6 @@ export async function confirmPayment(client, orderId, { ownerId = null, received
      SELECT (NOW() AT TIME ZONE 'Asia/Manila')::date, 'in', 'sale',
             'Order #' || o.id || ' - ' || o.buyer_name, o.total, o.receipt_url, $2::int, o.id
      FROM orders o WHERE o.id = $1 AND o.total > 0`,
-    [orderId, receivedByOwnerId]
+      [orderId, receivedByOwnerId ?? ownerId]
   );
 }
